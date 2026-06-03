@@ -52,7 +52,7 @@ class DiscountEngine:
 
     def _apply_special_bonus(self, cart: ShoppingCart):
         """Rule 3 – +3% or +8% bonus if a SPECIAL article is present."""
-        has_special = any(a.type == ArticleType.SPECIAL for a in cart.articles)
+        has_special = any(a.article_type == ArticleType.SPECIAL for a in cart.articles)
 
         if not has_special:
             cart.add_history_entry({
@@ -75,14 +75,14 @@ class DiscountEngine:
         })
 
     def _eligible_total(self, cart: ShoppingCart) -> float:
-        return sum(a.price for a in cart.articles if a.type != ArticleType.CLEARANCE)
+        return sum(a.price for a in cart.articles if a.article_type != ArticleType.CLEARANCE)
 
 
     def _apply_quantity_rule(self, cart: ShoppingCart):
         """Rule 4 – if >3 identical articles, the cheapest is free."""
         groups: dict = {}
         for article in cart.articles:
-            groups.setdefault(article.id, []).append(article)
+            groups.setdefault(article.article_id, []).append(article)
 
         for group_id, group in groups.items():
             if len(group) > 3:

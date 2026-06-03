@@ -8,17 +8,17 @@ class TestArticle(unittest.TestCase):
     def test_create_standard_article(self):
         """Normal case: create a basic standard article."""
         a = Article("a1", "Chair", 49.99)
-        self.assertEqual(a.type, ArticleType.STANDARD)
+        self.assertEqual(a.article_type, ArticleType.STANDARD)
 
     def test_create_special_article(self):
         """Normal case: create a SPECIAL article."""
         a = Article("a2", "Lamp", 80.0, ArticleType.SPECIAL)
-        self.assertEqual(a.type, ArticleType.SPECIAL)
+        self.assertEqual(a.article_type, ArticleType.SPECIAL)
 
     def test_create_clearance_article(self):
         """Normal case: create a CLEARANCE article."""
         a = Article("a3", "Old stock", 5.0, ArticleType.CLEARANCE)
-        self.assertEqual(a.type, ArticleType.CLEARANCE)
+        self.assertEqual(a.article_type, ArticleType.CLEARANCE)
 
     # ── error cases ───────────────────────────────────────────────────────────
 
