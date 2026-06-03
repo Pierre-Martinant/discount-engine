@@ -19,6 +19,8 @@ class DiscountEngine:
         self._apply_quantity_rule(cart)   # Règle 4 – avant les %
         self._apply_base_discount(cart)    # Règle 2 – exclut CLEARANCE (Règle 5)
         self._apply_special_bonus(cart)    # Règle 3 – exclut CLEARANCE (Règle 5)
+        self._apply_cap_rule(cart)         # Règle 6 – plafond 30%
+        self._apply_freeze_rule(cart)      # Règle 7 – gel automatique 25%
 
     def _apply_base_discount(self, cart: ShoppingCart):
         """Règle 2 – remise progressive sur articles non-CLEARANCE."""
@@ -92,3 +94,35 @@ class DiscountEngine:
                     "effect": f"FREE: {cheapest.label} (-{cheapest.price:g}€)",
                     "result": DiscountResult.APPLIED.value,
                 })
+
+
+    def _apply_cap_rule(self, cart: ShoppingCart):
+        """Règle 6 – plafond global à 30% du total brut."""
+        gross = cart.gross_total()
+        max_discount = gross * 0.30
+
+        if cart.cumulative_discount > max_discount:
+            original = cart.cumulative_discount
+            cart.cumulative_discount = max_discount
+            cart.add_history_entry({
+                "rule": "CapRule",
+                "condition": f"discount={original:.2f}€ > 30% of {gross}€",
+                "effect": f"capped at {max_discount:.2f}€",
+                "result": DiscountResult.PARTIALLY_APPLIED.value,
+            })
+
+    def _apply_freeze_rule(self, cart: ShoppingCart):
+        """Règle 7 – gel automatique si remise > 25% du total brut."""
+        gross = cart.gross_total()
+        if gross == 0:
+            return
+
+        rate = cart.cumulative_discount / gross
+        if rate > 0.25:
+            cart.validate()
+            cart.add_history_entry({
+                "rule": "FreezeRule",
+                "condition": f"discount rate={rate * 100:.2f}% > 25%",
+                "effect": f"cart status → {CartStatus.VALIDATED.value}",
+                "result": DiscountResult.APPLIED.value,
+            })
