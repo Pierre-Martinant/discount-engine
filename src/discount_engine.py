@@ -16,14 +16,14 @@ class DiscountEngine:
         if cart.status == CartStatus.VALIDATED:
             return
 
-        self._apply_quantity_rule(cart)   # Règle 4 – avant les %
-        self._apply_base_discount(cart)    # Règle 2 – exclut CLEARANCE (Règle 5)
-        self._apply_special_bonus(cart)    # Règle 3 – exclut CLEARANCE (Règle 5)
-        self._apply_cap_rule(cart)         # Règle 6 – plafond 30%
-        self._apply_freeze_rule(cart)      # Règle 7 – gel automatique 25%
+        self._apply_quantity_rule(cart)   # Rule 4 – before percentages
+        self._apply_base_discount(cart)    # Rule 2 – excludes CLEARANCE (Rule 5)
+        self._apply_special_bonus(cart)    # Rule 3 – excludes CLEARANCE (Rule 5)
+        self._apply_cap_rule(cart)         # Rule 6 – 30% cap
+        self._apply_freeze_rule(cart)      # Rule 7 – auto-freeze at 25%
 
     def _apply_base_discount(self, cart: ShoppingCart):
-        """Règle 2 – remise progressive sur articles non-CLEARANCE."""
+        """Rule 2 – progressive discount on non-CLEARANCE articles."""
         eligible_total = self._eligible_total(cart)
 
         if eligible_total > 500:
@@ -51,7 +51,7 @@ class DiscountEngine:
         })
 
     def _apply_special_bonus(self, cart: ShoppingCart):
-        """Règle 3 – bonus +3% ou +8% si article SPECIAL présent."""
+        """Rule 3 – +3% or +8% bonus if a SPECIAL article is present."""
         has_special = any(a.type == ArticleType.SPECIAL for a in cart.articles)
 
         if not has_special:
@@ -79,7 +79,7 @@ class DiscountEngine:
 
 
     def _apply_quantity_rule(self, cart: ShoppingCart):
-        """Règle 4 – si >3 articles identiques, le moins cher est gratuit."""
+        """Rule 4 – if >3 identical articles, the cheapest is free."""
         groups: dict = {}
         for article in cart.articles:
             groups.setdefault(article.id, []).append(article)
@@ -97,7 +97,7 @@ class DiscountEngine:
 
 
     def _apply_cap_rule(self, cart: ShoppingCart):
-        """Règle 6 – plafond global à 30% du total brut."""
+        """Rule 6 – global cap at 30% of gross total."""
         gross = cart.gross_total()
         max_discount = gross * 0.30
 
@@ -112,7 +112,7 @@ class DiscountEngine:
             })
 
     def _apply_freeze_rule(self, cart: ShoppingCart):
-        """Règle 7 – gel automatique si remise > 25% du total brut."""
+        """Rule 7 – auto-freeze if discount > 25% of gross total."""
         gross = cart.gross_total()
         if gross == 0:
             return

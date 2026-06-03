@@ -4,139 +4,134 @@ from src.models.shopping_cart import ShoppingCart, CartStatus
 from src.models.article import Article, ArticleType
 
 
-def std(id, price): return Article(id, f"Item-{id}", price, ArticleType.STANDARD)
-def spe(id, price): return Article(id, f"Special-{id}", price, ArticleType.SPECIAL)
-def clr(id, price): return Article(id, f"Clearance-{id}", price, ArticleType.CLEARANCE)
-
-
 class TestDiscountEngine(unittest.TestCase):
-
+    """Tests for DiscountEngine.apply() covering all rules and scenarios."""
     def setUp(self):
         self.engine = DiscountEngine()
         self.cart = ShoppingCart()
 
-    # ── cas normaux – scénarios réalistes ────────────────────────────────────
+    # ── normal cases – realistic scenarios ────────────────────────────────────
 
-    def test_panier_normal_sans_remise(self):
-        """Cas normal : panier sous 100€, aucune remise appliquée."""
-        self.cart.add_article(std("a1", 50))
-        self.cart.add_article(std("a2", 30))
+    def test_cart_no_discount(self):
+        """Normal case: cart under 100€, no discount applied."""
+        self.cart.add_article(Article("a1", "Chair", 50, ArticleType.STANDARD))
+        self.cart.add_article(Article("a2", "Lamp", 30, ArticleType.STANDARD))
         self.engine.apply(self.cart)
         self.assertAlmostEqual(self.cart.cumulative_discount, 0.0)
         self.assertAlmostEqual(self.cart.net_total(), 80.0)
         self.assertEqual(self.cart.status, CartStatus.OPEN)
 
-    def test_panier_avec_remise_de_base_5_pourcent(self):
-        """Cas normal : panier à 150€ → remise de base 5%."""
-        self.cart.add_article(std("a1", 150))
+    def test_cart_with_5_percent_base_discount(self):
+        """Normal case: cart at 150€ → 5% base discount."""
+        self.cart.add_article(Article("a1", "Table", 150, ArticleType.STANDARD))
         self.engine.apply(self.cart)
         self.assertAlmostEqual(self.cart.cumulative_discount, 7.5)
         self.assertAlmostEqual(self.cart.net_total(), 142.5)
 
-    def test_panier_avec_article_special_et_remise_cumulee(self):
-        """Cas normal : article SPECIAL + total > 100€ → remise base + bonus cumulés."""
-        self.cart.add_article(std("a1", 150))
-        self.cart.add_article(spe("s1", 50))
+    def test_cart_with_special_article_and_cumulated_discount(self):
+        """Normal case: SPECIAL article + total > 100€ → base discount + bonus stacked."""
+        self.cart.add_article(Article("a1", "Table", 150, ArticleType.STANDARD))
+        self.cart.add_article(Article("s1", "Vase", 50, ArticleType.SPECIAL))
         self.engine.apply(self.cart)
         # eligible=200, base 5%=10, special 3%=6 → total 16€
         self.assertAlmostEqual(self.cart.cumulative_discount, 16.0)
         self.assertAlmostEqual(self.cart.net_total(), 184.0)
 
-    def test_panier_mixte_standard_special_au_dessus_500(self):
-        """Cas normal : panier > 500€ avec SPECIAL → 10% + 8%."""
-        self.cart.add_article(std("a1", 300))
-        self.cart.add_article(spe("a2", 250))
+    def test_mixed_cart_standard_special_above_500(self):
+        """Normal case: cart > 500€ with SPECIAL → 10% + 8%."""
+        self.cart.add_article(Article("a1", "Sofa", 300, ArticleType.STANDARD))
+        self.cart.add_article(Article("a2", "Armchair", 250, ArticleType.SPECIAL))
         self.engine.apply(self.cart)
         # eligible=550, base 10%=55, special 8%=44 → 99€
         self.assertAlmostEqual(self.cart.cumulative_discount, 99.0)
         self.assertEqual(self.cart.status, CartStatus.OPEN)
 
-    def test_panier_avec_4_articles_identiques(self):
-        """Cas normal : 4 articles identiques → le moins cher est gratuit."""
+    def test_cart_with_4_identical_articles(self):
+        """Normal case: 4 identical articles → cheapest is free."""
         for p in [50, 50, 50, 50]:
             self.cart.add_article(Article("sku1", "Mug", p))
         self.engine.apply(self.cart)
-        # quantity: -50, base sur 200€ → 5%=10 → total 60€
+        # quantity: -50, base on 200€ → 5%=10 → total 60€
         self.assertAlmostEqual(self.cart.cumulative_discount, 60.0)
 
-    # ── règle 1 – statut du panier ────────────────────────────────────────────
+    # ── rule 1 – cart status ───────────────────────────────────────────────────
 
-    def test_aucune_remise_si_panier_validated(self):
-        """Règle 1 : panier VALIDATED → apply() ne fait rien."""
-        self.cart.add_article(std("a1", 200))
+    def test_no_discount_if_cart_validated(self):
+        """Rule 1: VALIDATED cart → apply() does nothing."""
+        self.cart.add_article(Article("a1", "Desk", 200, ArticleType.STANDARD))
         self.cart.validate()
         self.engine.apply(self.cart)
         self.assertEqual(self.cart.cumulative_discount, 0.0)
 
-    def test_erreur_si_panier_locked(self):
-        """Règle 1 : panier LOCKED → lève une RuntimeError."""
+    def test_error_if_cart_locked(self):
+        """Rule 1: LOCKED cart → raises a RuntimeError."""
         self.cart.lock()
         with self.assertRaisesRegex(RuntimeError, "LOCKED"):
             self.engine.apply(self.cart)
 
-    # ── règle 2 – remise de base ──────────────────────────────────────────────
+    # ── rule 2 – base discount ─────────────────────────────────────────────────
 
-    def test_remise_8_pourcent_au_dessus_300(self):
-        self.cart.add_article(std("a1", 400))
+    def test_8_percent_discount_above_300(self):
+        self.cart.add_article(Article("a1", "Bookcase", 400, ArticleType.STANDARD))
         self.engine.apply(self.cart)
         self.assertAlmostEqual(self.cart.cumulative_discount, 32.0)
 
-    def test_remise_10_pourcent_au_dessus_500(self):
-        self.cart.add_article(std("a1", 600))
+    def test_10_percent_discount_above_500(self):
+        self.cart.add_article(Article("a1", "Wardrobe", 600, ArticleType.STANDARD))
         self.engine.apply(self.cart)
         self.assertAlmostEqual(self.cart.cumulative_discount, 60.0)
 
-    def test_clearance_exclu_du_seuil_de_remise(self):
-        """Règle 5 : article CLEARANCE ne compte pas pour la remise de base."""
-        self.cart.add_article(clr("c1", 400))
-        self.cart.add_article(std("a1", 50))
+    def test_clearance_excluded_from_discount_threshold(self):
+        """Rule 5: CLEARANCE article does not count toward base discount."""
+        self.cart.add_article(Article("c1", "Old Sofa", 400, ArticleType.CLEARANCE))
+        self.cart.add_article(Article("a1", "Cushion", 50, ArticleType.STANDARD))
         self.engine.apply(self.cart)
-        # eligible = 50 seulement → refus
+        # eligible = 50 only → refused
         base = next(h for h in self.cart.history if h["rule"] == "BaseDiscountRule")
         self.assertEqual(base["result"], DiscountResult.REFUSED.value)
 
-    # ── règle 6 – plafond 30% ─────────────────────────────────────────────────
+    # ── rule 6 – 30% cap ──────────────────────────────────────────────────────
 
-    def test_remise_plafonnee_a_30_pourcent(self):
-        """Règle 6 : remise totale écrêtée à 30% du total brut."""
+    def test_discount_capped_at_30_percent(self):
+        """Rule 6: total discount capped at 30% of gross total."""
         for _ in range(5):
-            self.cart.add_article(spe("sku1", 100))
+            self.cart.add_article(Article("sku1", "Vase", 100, ArticleType.SPECIAL))
         self.engine.apply(self.cart)
-        cap = next((h for h in self.cart.history if h["rule"] == "CapRule"), None)
+        cap = next((h for h in self.cart.history if h["rule"] == "CapRule"), None) # check if cap rule was applied
         if cap:
             self.assertAlmostEqual(self.cart.cumulative_discount, 500 * 0.30)
 
-    # ── règle 7 – gel automatique ─────────────────────────────────────────────
+    # ── rule 7 – auto-freeze ───────────────────────────────────────────────────
 
-    def test_panier_gele_si_remise_depasse_25_pourcent(self):
-        """Règle 7 : panier automatiquement VALIDATED si remise > 25%."""
+    def test_cart_frozen_if_discount_exceeds_25_percent(self):
+        """Rule 7: cart automatically VALIDATED if discount > 25%."""
         for _ in range(4):
-            self.cart.add_article(spe("sku1", 100))
+            self.cart.add_article(Article("sku1", "Vase", 100, ArticleType.SPECIAL))
         self.engine.apply(self.cart)
         freeze = next((h for h in self.cart.history if h["rule"] == "FreezeRule"), None)
         if freeze:
             self.assertEqual(self.cart.status, CartStatus.VALIDATED)
 
-    def test_pas_de_gel_si_remise_faible(self):
-        """Règle 7 : panier reste OPEN si remise ≤ 25%."""
-        self.cart.add_article(std("a1", 200))
+    def test_no_freeze_if_discount_low(self):
+        """Rule 7: cart stays OPEN if discount ≤ 25%."""
+        self.cart.add_article(Article("a1", "Desk", 200, ArticleType.STANDARD))
         self.engine.apply(self.cart)
         self.assertEqual(self.cart.status, CartStatus.OPEN)
 
-    # ── règle 8 – historique ──────────────────────────────────────────────────
+    # ── rule 8 – history ──────────────────────────────────────────────────────
 
-    def test_historique_contient_toutes_les_regles_evaluees(self):
-        """Règle 8 : chaque règle évaluée (même refusée) est dans l'historique."""
-        self.cart.add_article(std("a1", 50))
+    def test_history_contains_all_evaluated_rules(self):
+        """Rule 8: every evaluated rule (even refused) is in history."""
+        self.cart.add_article(Article("a1", "Chair", 50, ArticleType.STANDARD))
         self.engine.apply(self.cart)
         self.assertGreater(len(self.cart.history), 0)
         for entry in self.cart.history:
-            for champ in ("rule", "condition", "effect", "result"):
-                self.assertIn(champ, entry)
+            for field in ("rule", "condition", "effect", "result"):
+                self.assertIn(field, entry)
 
-    def test_historique_inclut_les_regles_refusees(self):
-        """Règle 8 : les règles refusées apparaissent bien dans l'historique."""
-        self.cart.add_article(std("a1", 50))  # sous 100€ → base refusée
+    def test_history_includes_refused_rules(self):
+        """Rule 8: refused rules appear in history."""
+        self.cart.add_article(Article("a1", "Chair", 50, ArticleType.STANDARD))  # under 100€ → base refused
         self.engine.apply(self.cart)
         refused = [h for h in self.cart.history if h["result"] == DiscountResult.REFUSED.value]
         self.assertGreater(len(refused), 0)
