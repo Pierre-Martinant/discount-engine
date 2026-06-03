@@ -16,8 +16,9 @@ class DiscountEngine:
         if cart.status == CartStatus.VALIDATED:
             return
 
-        self._apply_base_discount(cart)
-        self._apply_special_bonus(cart)
+        self._apply_quantity_rule(cart)   # Règle 4 – avant les %
+        self._apply_base_discount(cart)    # Règle 2 – exclut CLEARANCE (Règle 5)
+        self._apply_special_bonus(cart)    # Règle 3 – exclut CLEARANCE (Règle 5)
 
     def _apply_base_discount(self, cart: ShoppingCart):
         """Règle 2 – remise progressive sur articles non-CLEARANCE."""
@@ -73,3 +74,21 @@ class DiscountEngine:
 
     def _eligible_total(self, cart: ShoppingCart) -> float:
         return sum(a.price for a in cart.articles if a.type != ArticleType.CLEARANCE)
+
+
+    def _apply_quantity_rule(self, cart: ShoppingCart):
+        """Règle 4 – si >3 articles identiques, le moins cher est gratuit."""
+        groups: dict = {}
+        for article in cart.articles:
+            groups.setdefault(article.id, []).append(article)
+
+        for group_id, group in groups.items():
+            if len(group) > 3:
+                cheapest = min(group, key=lambda a: a.price)
+                cart.cumulative_discount += cheapest.price
+                cart.add_history_entry({
+                    "rule": "QuantityRule",
+                    "condition": f"{len(group)} identical articles (id={group_id})",
+                    "effect": f"FREE: {cheapest.label} (-{cheapest.price:g}€)",
+                    "result": DiscountResult.APPLIED.value,
+                })

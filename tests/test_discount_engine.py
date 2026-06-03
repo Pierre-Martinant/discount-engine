@@ -103,3 +103,56 @@ class TestRule3SpecialBonus(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRule4QuantityAndRule5Clearance(unittest.TestCase):
+    def setUp(self):
+        self.engine = DiscountEngine()
+        self.cart = ShoppingCart()
+
+    def _quantity_entry(self):
+        return next((h for h in self.cart.history if h["rule"] == "QuantityRule"), None)
+
+    def test_cheapest_free_when_more_than_3_identical(self):
+        for _ in range(4):
+            self.cart.add_article(Article("sku1", "Widget", 20))
+        self.engine.apply(self.cart)
+        self.assertIn("-20€", self._quantity_entry()["effect"])
+
+    def test_does_not_apply_for_exactly_3(self):
+        for _ in range(3):
+            self.cart.add_article(Article("sku1", "Widget", 20))
+        self.engine.apply(self.cart)
+        self.assertIsNone(self._quantity_entry())
+
+    def test_selects_cheapest_article(self):
+        for p in [20, 15, 25, 30]:
+            self.cart.add_article(Article("sku1", "Widget", p))
+        self.engine.apply(self.cart)
+        self.assertIn("-15€", self._quantity_entry()["effect"])
+
+    def test_applied_before_percentage_rules(self):
+        for _ in range(4):
+            self.cart.add_article(Article("sku1", "Widget", 20))
+        self.engine.apply(self.cart)
+        rules = [h["rule"] for h in self.cart.history]
+        self.assertLess(rules.index("QuantityRule"), rules.index("BaseDiscountRule"))
+
+    def test_clearance_can_become_free_via_quantity(self):
+        for _ in range(4):
+            self.cart.add_article(Article("cl1", "Clearance", 10, ArticleType.CLEARANCE))
+        self.engine.apply(self.cart)
+        self.assertEqual(self._quantity_entry()["result"], DiscountResult.APPLIED.value)
+
+    def test_clearance_excluded_from_percentage_discounts(self):
+        self.cart.add_article(clr("c1", 500))
+        self.engine.apply(self.cart)
+        base = next(h for h in self.cart.history if h["rule"] == "BaseDiscountRule")
+        self.assertEqual(base["result"], DiscountResult.REFUSED.value)
+
+    def test_clearance_does_not_trigger_special_8_percent(self):
+        self.cart.add_article(clr("c1", 600))
+        self.cart.add_article(spe("s1", 50))
+        self.engine.apply(self.cart)
+        special = next(h for h in self.cart.history if h["rule"] == "SpecialBonusRule")
+        self.assertIn("3%", special["effect"])
